@@ -1638,11 +1638,8 @@ def worker(pipeline, recipe, config):
                 "port2fits": config["make_cube"]["casa_port2fits"],
                 "restfreq": restfreq,
             }
-            if config["make_cube"]["taper"] != "":
-                image_opts.update({
-                    "uvtaper": True,
-                    "outertaper": f"{config['make_cube']['taper']}arcsec",
-                })
+            if config["make_cube"]["taper"]:
+                image_opts["outertaper"] = f"{config['make_cube']['taper']}arcsec"
 
             recipe.add(
                 "cab/casa_tclean",

@@ -231,11 +231,13 @@ def PredictNoise(MS, tsyseff, diam, selectFieldName, verbose=0):
     rmsUnflagged = np.sqrt(2) * kB * tsyseff / Aant / np.sqrt(channelWidths0 * unflaggedIntegration)
 
     if verbose >= 1:
-        caracal.log.info(f"    Natural noise ignoring flags: median = {np.nanmedian(rmsAll):.3e} Jy/beam, range = ({np.nanmin(rmsAll):.3e} - {np.nanmax(rmsAll):.3e}) Jy/beam")
+        caracal.log.info(
+            f"    Natural noise ignoring flags: median = {np.nanmedian(rmsAll):.3e} Jy/beam, range across channels = ({np.nanmin(rmsAll):.3e} - {np.nanmax(rmsAll):.3e}) Jy/beam"  # noqa: E501
+        )
         if not (~np.isnan(unflaggedIntegration)).sum():
             caracal.log.info("")
             caracal.log.info("    Natural noise applying flags: N/A, all data are flagged!")
         else:
             caracal.log.info(
-                f"    Natural noise applying flags: median = {np.nanmedian(rmsUnflagged):.3e} Jy/beam, range = ({np.nanmin(rmsUnflagged):.3e} - {np.nanmax(rmsUnflagged):.3e}) Jy/beam"  # noqa: E501
+                f"    Natural noise applying flags: median = {np.nanmedian(rmsUnflagged):.3e} Jy/beam, range across channels = ({np.nanmin(rmsUnflagged):.3e} - {np.nanmax(rmsUnflagged):.3e}) Jy/beam"  # noqa: E501
             )

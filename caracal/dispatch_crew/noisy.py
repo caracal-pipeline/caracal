@@ -6,7 +6,6 @@ import os
 import sys
 
 import numpy as np
-from matplotlib.pyplot import flag
 from pyrap import tables
 
 import caracal
@@ -58,8 +57,41 @@ def ProcessSingleMS(ms, kB, tsyseff, tsyseffFile, Aant, selectFieldName, verbose
     spw = tables.table(ms + "/SPECTRAL_WINDOW", ack=False)
     channelWidths = spw.getcol("CHAN_WIDTH")
     channelFreqs = spw.getcol("CHAN_FREQ")
-    stokesdef = "Undefined,I,Q,U,V,RR,RL,LR,LL,XX,XY,YX,YY,RX,RY,"
-    ["LX", "LY", "XR", "XL", "YR", "YL", "PP", "PQ", "QP", "QQ", "RCircular", "LCircular", "Linear", "Ptotal", "Plinear", "PFtotal", "PFlinear", "Pangle"]  # noqa: B018
+    stokesdef = [
+        "Undefined",
+        "I",
+        "Q",
+        "U",
+        "V",
+        "RR",
+        "RL",
+        "LR",
+        "LL",
+        "XX",
+        "XY",
+        "YX",
+        "YY",
+        "RX",
+        "RY",
+        "LX",
+        "LY",
+        "XR",
+        "XL",
+        "YR",
+        "YL",
+        "PP",
+        "PQ",
+        "QP",
+        "QQ",
+        "RCircular",
+        "LCircular",
+        "Linear",
+        "Ptotal",
+        "Plinear",
+        "PFtotal",
+        "PFlinear",
+        "Pangle",
+    ]
     corrs = [stokesdef[cc] for cc in tables.table(ms + "/POLARIZATION", ack=False).getcol("CORR_TYPE")[0]]  # taking the correlations of the first SPW
 
     if selectFieldName:
@@ -176,7 +208,7 @@ def PredictNoise(MS, tsyseff, diam, selectFieldName, verbose=0):
     # Message concatenated files
     if verbose > 1 and len(MS) > 1:
         caracal.log.info(f"    Concatenating all {len(MS):d} MS files ...")
-        caracal.log.info(f"      The concatenated *flag* array has shape (Nr_integrations, Nr_channels, Nr_polarisations) = {flag.shape}")
+        caracal.log.info(f"      The concatenated *flag* array has shape (Nr_integrations, Nr_channels, Nr_polarisations) = {flag0.shape}")
         caracal.log.info(f"      The concatenated *interval* array has shape (Nr_integrations) = {interval0.shape}")
         caracal.log.info(f"      The concatenated *channel* width array has shape (-, Nr_channels) = {channelWidths0.shape}")
 
@@ -199,11 +231,13 @@ def PredictNoise(MS, tsyseff, diam, selectFieldName, verbose=0):
     rmsUnflagged = np.sqrt(2) * kB * tsyseff / Aant / np.sqrt(channelWidths0 * unflaggedIntegration)
 
     if verbose >= 1:
-        caracal.log.info(f"    Natural noise ignoring flags: median = {np.nanmedian(rmsAll):.3e} Jy/beam, range = ({np.nanmin(rmsAll):.3e} - {np.nanmax(rmsAll):.3e}) Jy/beam")
+        caracal.log.info(
+            f"    Natural noise ignoring flags: median = {np.nanmedian(rmsAll):.3e} Jy/beam, range across channels = ({np.nanmin(rmsAll):.3e} - {np.nanmax(rmsAll):.3e}) Jy/beam"  # noqa: E501
+        )
         if not (~np.isnan(unflaggedIntegration)).sum():
             caracal.log.info("")
             caracal.log.info("    Natural noise applying flags: N/A, all data are flagged!")
         else:
             caracal.log.info(
-                f"    Natural noise applying flags: median = {np.nanmedian(rmsUnflagged):.3e} Jy/beam, range = ({np.nanmin(rmsUnflagged):.3e} - {np.nanmax(rmsUnflagged):.3e}) Jy/beam"  # noqa: E501
+                f"    Natural noise applying flags: median = {np.nanmedian(rmsUnflagged):.3e} Jy/beam, range across channels = ({np.nanmin(rmsUnflagged):.3e} - {np.nanmax(rmsUnflagged):.3e}) Jy/beam"  # noqa: E501
             )

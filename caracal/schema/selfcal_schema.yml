@@ -46,8 +46,8 @@ mapping:
         required: false
       calibrate_with:
         type: str
-        enum: ["meqtrees", "cubical"]
-        desc: Tool to use for calibration. Options are meqtrees and cubical.
+        enum: ["meqtrees", "cubical", "quartical"]
+        desc: Tool to use for calibration. Options are meqtrees, cubical and quartical. QuartiCal is experimental; it does not yet support transfer_apply_gains or PA_DATA output, and it shares cal_cubical.chan_chunk for frequency chunking.
         required: false
         example: 'cubical'
       spwid:
@@ -381,6 +381,81 @@ mapping:
                 type: int
                 required: false
                 example: '12'
+      cal_quartical:
+        desc: Parameters that only apply when using QuartiCal for the calibration (experimental).
+        type: map
+        mapping:
+          solterm_niter:
+            desc: Number of iterations per Jones term for QuartiCal. Always a 3 digit array with iterations for 'G,B,GA' even when B or GA are not used.
+            seq:
+              - type: int
+            required: false
+            example: '25, 25, 25'
+          weight_col:
+            desc: Column with weights for use in QuartiCal. Ignored if sigma_col is set.
+            type: str
+            required: false
+            example: 'WEIGHT'
+          sigma_col:
+            desc: If set, QuartiCal recomputes weights as 1/sigma_col**2 (preferred over weight_col by QuartiCal). Leave empty to use weight_col.
+            type: str
+            required: false
+            example: ''
+          dask_threads:
+            desc: Number of dask threads. If 0, ncpu is used.
+            type: int
+            required: false
+            example: '0'
+          solver_threads:
+            desc: Numba threads per dask thread. The total used is dask_threads * solver_threads, so keep this at 1 unless dask_threads is reduced.
+            type: int
+            required: false
+            example: '1'
+          robust:
+            desc: Enable robust reweighting in the solver. Only has an effect if the iteration recipe loops over the chain more than once.
+            type: bool
+            required: false
+            example: 'False'
+          reference_antenna:
+            desc: Index of the reference antenna.
+            type: int
+            required: false
+            example: '0'
+          flag_mad:
+            desc: Enable QuartiCal's MAD flagging on the residuals.
+            type: bool
+            required: false
+            example: 'False'
+          mad_threshold_bl:
+            desc: Per-baseline MAD flagging threshold (mad_flags.threshold_bl).
+            type: float
+            required: false
+            example: '5.0'
+          mad_threshold_global:
+            desc: Per-chunk MAD flagging threshold (mad_flags.threshold_global).
+            type: float
+            required: false
+            example: '10.0'
+          write_flags:
+            desc: Write QuartiCal flags to the FLAG column. Unlike CubiCal, QuartiCal has no separate flagset; CARACal's selfcal flag version still records them.
+            type: bool
+            required: false
+            example: 'True'
+          apply_p_jones:
+            desc: Apply parallactic angle rotation to the model visibilities (input_model.apply_p_jones).
+            type: bool
+            required: false
+            example: 'False'
+          apply_p_jones_inv:
+            desc: Derotate the output visibilities by the inverse parallactic angle (output.apply_p_jones_inv).
+            type: bool
+            required: false
+            example: 'False'
+          overwrite:
+            desc: Allow QuartiCal to overwrite gain stores and logs produced by a previous run with the same prefix.
+            type: bool
+            required: false
+            example: 'True'
       cal_meqtrees:
         desc: Parameters that only apply when using MeqTrees for the calibration.
         type: map

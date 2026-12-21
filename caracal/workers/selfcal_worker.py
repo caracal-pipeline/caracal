@@ -49,6 +49,24 @@ CUBICAL_MT = {
     "Fslope": "f-slope",
 }
 
+# QuartiCal gain types for CARACal's gain_matrix_type.
+# GUESS: GainDiag -> diag_complex and Fslope -> delay are the closest QuartiCal
+# equivalents of CubiCal's modes; not yet compared on data.
+QUARTICAL_MT = {
+    "Gain2x2": "complex",
+    "GainDiag": "diag_complex",
+    "GainDiagAmp": "amplitude",
+    "GainDiagPhase": "phase",
+    "Fslope": "delay",
+}
+
+# (product, column) QuartiCal writes for CARACal's output_data.
+QUARTICAL_OUT = {
+    "CORRECTED_DATA": ("corrected_data", "CORRECTED_DATA"),
+    "CORR_DATA": ("corrected_data", "CORRECTED_DATA"),
+    "CORR_RES": ("corrected_residual", "CORRECTED_DATA"),
+}
+
 SOL_TERMS_INDEX = {
     "G": 0,
     "B": 1,
@@ -71,6 +89,13 @@ def check_config(config, name):
             caracal.log.info("The channel chunk has no effect on MeqTrees.")
         if "Fslope" in config["calibrate"]["gain_matrix_type"]:
             caracal.log.info("Delay selfcal does not work with MeqTrees, please switch to Cubical. Exiting.")
+    elif config["calibrate_with"].lower() == "quartical":
+        if config["transfer_apply_gains"]["enable"]:
+            raise caracal.ConfigurationError("transfer_apply_gains is not yet supported with QuartiCal, please switch to CubiCal. Exiting.")
+        if int(config["start_iter"]) != 1:
+            raise caracal.ConfigurationError("We cannot reapply QuartiCal calibration at a given step. Hence you will need to do a full selfcal loop.")
+        if config["calibrate"]["enable"] and "PA_DATA" in config["calibrate"]["output_data"][: int(config["cal_niter"])]:
+            raise caracal.ConfigurationError("output_data 'PA_DATA' is not yet supported with QuartiCal. Exiting.")
     else:
         if int(config["start_iter"]) != 1:
             raise caracal.ConfigurationError("We cannot reapply Cubical calibration at a given step. Hence you will need to do a full selfcal loop.")
@@ -80,8 +105,8 @@ def check_config(config, name):
         if "CORR_RES" in config["calibrate"]["output_data"] and len(config["calibrate"]["model"]) < config["cal_niter"]:
             raise caracal.ConfigurationError("You did not set a model to use for every iteration while using residuals. This is too dangerous for CARACal to execute.")
 
-        # Make sure we are not using two_step with CubiCal
-        if config["calibrate_with"].lower() == "cubical" and config["cal_meqtrees"]["two_step"]:
+        # Make sure we are not using two_step with CubiCal or QuartiCal
+        if config["calibrate_with"].lower() in ["cubical", "quartical"] and config["cal_meqtrees"]["two_step"]:
             raise caracal.ConfigurationError("Two_Step calibration is an experimental mode only available for meqtrees at the moment.")
         # Then let's check that the solutions are reasonable and fit in our time chunks
         #!!!!!! Remainder solutions are not checked to be a full solution block!!!!!!!!  # noqa: EXE001, EXE005
@@ -138,7 +163,7 @@ def check_config(config, name):
         # Then we repeat for the channels, as these arrays do not have to be the same length
         # as the timeslots this can not be combined
         # This is not an option for meqtrees
-        if config["calibrate_with"].lower() == "cubical":
+        if config["calibrate_with"].lower() in ["cubical", "quartical"]:
             if len(config["calibrate"]["gsols_chan"]) < int(config["cal_niter"]):
                 amount_sols = len(config["calibrate"]["gsols_chan"])
             else:
@@ -1389,9 +1414,9 @@ def worker(pipeline, recipe, config):
                 label=f"{step:s}:: Calibrate step {num:d} ms={msname:s}",
             )
 
-    def calibrate_cubical(trg, num, prod_path, img_dir, mslist, field):
+    def get_cal_model(num, img_dir, field):
+        """Model specification shared by CubiCal (model-list) and QuartiCal (input_model.recipe)."""
         key = "calibrate"
-
         modellist = []
         # if model is unset for this iteration then just run with the model
         if len(config[key]["model"]) >= num:
@@ -1427,6 +1452,12 @@ def worker(pipeline, recipe, config):
             modellist = spf("{}/" + cmodel, "output")
         if config["cal_model_mode"] == "vis_only":
             modellist = spf("MODEL_DATA")
+        return modellist
+
+    def calibrate_cubical(trg, num, prod_path, img_dir, mslist, field):
+        key = "calibrate"
+
+        modellist = get_cal_model(num, img_dir, field)
         matrix_type = config[key]["gain_matrix_type"][num - 1 if len(config[key]["gain_matrix_type"]) >= num else -1]
 
         if matrix_type == "Gain2x2":
@@ -1614,6 +1645,113 @@ def worker(pipeline, recipe, config):
                 input=pipeline.input,
                 output=pipeline.output,
                 shared_memory=config["cal_cubical"]["shared_mem"],
+                label=f"{step:s}:: Calibrate step {num:d} ms={msname:s}",
+            )
+
+    def calibrate_quartical(trg, num, prod_path, img_dir, mslist, field):
+        """Self-calibrate with QuartiCal (experimental). Mirrors calibrate_cubical's choice of terms and intervals."""
+        key = "calibrate"
+
+        def per_iter(name):
+            vals = config[key][name]
+            return vals[num - 1 if num <= len(vals) else -1]
+
+        modellist = get_cal_model(num, img_dir, field)
+        matrix_type = per_iter("gain_matrix_type")
+        if matrix_type not in QUARTICAL_MT:
+            raise ValueError(f"{matrix_type} is not a viable matrix_type")
+        output_data = per_iter("output_data")
+        if output_data not in QUARTICAL_OUT:
+            raise caracal.ConfigurationError(f"output_data '{output_data}' is not supported with QuartiCal.")
+        product, out_column = QUARTICAL_OUT[output_data]
+
+        gsols_ = [per_iter("gsols_timeslots"), per_iter("gsols_chan")]
+        bsols_ = [per_iter("bsols_timeslots"), per_iter("bsols_chan")]
+        gasols_ = [per_iter("gasols_timeslots"), per_iter("gasols_chan")]
+
+        # terms: (name, QuartiCal type, [time_int, freq_int])
+        gtype = QUARTICAL_MT[matrix_type]
+        terms = [["G", gtype, gsols_]]
+        if config["cal_bjones"]:
+            # As for CubiCal, B takes the original matrix type
+            terms.append(["B", gtype, bsols_])
+        # Amplitude and phase on different scales: G becomes phase-only and a
+        # separate amplitude term GA is solved (CubiCal's DD term).
+        if matrix_type in ["GainDiag", "Gain2x2"]:  # noqa: SIM102
+            if (gasols_[0] != -1 and gasols_[0] != gsols_[0]) or (gasols_[1] != -1 and gasols_[1] != gsols_[1]):
+                terms[0][1] = "phase"
+                if gasols_[0] == -1:
+                    gasols_[0] = gsols_[0]
+                if gasols_[1] == -1:
+                    gasols_[1] = gsols_[1]
+                # GUESS: CubiCal solves this term as amp-diag; QuartiCal's amplitude type is its counterpart.
+                terms.append(["GA", "amplitude", gasols_])
+
+        solterm_niter = config["cal_quartical"]["solterm_niter"]
+        term_index = {"G": 0, "B": 1, "GA": 2}
+        dask_threads = config["cal_quartical"]["dask_threads"] or ncpu
+
+        for msname in mslist:
+            step = f"calibrate-quartical-field{trg:d}-iter{num:d}"
+            msbase = os.path.splitext(msname)[0]
+            # Reset the model-subtraction counter, as for CubiCal
+            with table(f"{pipeline.msdir:s}/{msname:s}", readonly=False) as ms_table:
+                try:
+                    caracal.log.info(f"Re-doing the calibration on {msname}")
+                    ms_table.putcolkeyword("CORRECTED_DATA", "modelSub", 0)
+                except RuntimeError:
+                    caracal.log.info(f"No subtraction found in {msname}")
+            out_base = f"{get_dir_path(prod_path, pipeline):s}/{prefix:s}_{msbase:s}_{num:d}_quartical"
+            quartical_opts = {
+                "input_ms.path": msname,
+                "input_ms.data_column": "DATA",
+                "input_ms.select_ddids": [int(spwid)],
+                # Time and freq chunks were checked before, as for CubiCal
+                "input_ms.time_chunk": str(int(time_chunk)),
+                "input_ms.freq_chunk": str(int(freq_chunk)),
+                "input_model.recipe": modellist,
+                "input_model.apply_p_jones": config["cal_quartical"]["apply_p_jones"],
+                "output.gain_directory": f"{out_base:s}.qc",
+                "output.log_directory": f"{out_base:s}.logs",
+                "output.overwrite": config["cal_quartical"]["overwrite"],
+                "output.products": [product],
+                "output.columns": [out_column],
+                "output.flags": config["cal_quartical"]["write_flags"],
+                "output.apply_p_jones_inv": config["cal_quartical"]["apply_p_jones_inv"],
+                "mad_flags.enable": config["cal_quartical"]["flag_mad"],
+                "solver.terms": [t[0] for t in terms],
+                "solver.iter_recipe": [int(solterm_niter[term_index[t[0]]]) for t in terms],
+                "solver.robust": config["cal_quartical"]["robust"],
+                "solver.threads": config["cal_quartical"]["solver_threads"],
+                "solver.reference_antenna": config["cal_quartical"]["reference_antenna"],
+                "dask.threads": dask_threads,
+            }
+            if config["cal_quartical"]["sigma_col"]:
+                quartical_opts["input_ms.sigma_column"] = config["cal_quartical"]["sigma_col"]
+            else:
+                quartical_opts["input_ms.weight_column"] = config["cal_quartical"]["weight_col"]
+            if config["cal_quartical"]["flag_mad"]:
+                quartical_opts.update({
+                    "mad_flags.threshold_bl": config["cal_quartical"]["mad_threshold_bl"],
+                    "mad_flags.threshold_global": config["cal_quartical"]["mad_threshold_global"],
+                })
+            if min_uvw > 0:
+                # GUESS: QuartiCal's select_uv_range is in metres, like minuvw_m
+                quartical_opts["input_ms.select_uv_range"] = [float(min_uvw), 0.0]
+            for name, gain_type, sols in terms:
+                quartical_opts.update({
+                    f"{name}.type": gain_type,
+                    f"{name}.time_interval": str(int(sols[0])),
+                    f"{name}.freq_interval": str(int(sols[1])),
+                })
+            # TODO: map cal_gain_cliplow/cliphigh and max_prior/post_error;
+            # QuartiCal has no direct equivalent of CubiCal's gain clipping.
+            recipe.add(
+                "cab/quartical",
+                step,
+                quartical_opts,
+                input=pipeline.input,
+                output=pipeline.output,
                 label=f"{step:s}:: Calibrate step {num:d} ms={msname:s}",
             )
 
@@ -2240,6 +2378,8 @@ def worker(pipeline, recipe, config):
         calibrate = calibrate_meqtrees
     elif calwith == "cubical":
         calibrate = calibrate_cubical
+    elif calwith == "quartical":
+        calibrate = calibrate_quartical
 
     # if we use the new two_step analysis aimfast has to be run
     if config["cal_meqtrees"]["two_step"] and calwith == "meqtrees":
@@ -2389,7 +2529,7 @@ def worker(pipeline, recipe, config):
                 os.remove(plot)
 
         try:
-            if config["cal_cubical"]["gain_plot"]["enable"]:
+            if calwith == "cubical" and config["cal_cubical"]["gain_plot"]["enable"]:
                 plotting_cubical_tables()
         # TODO(Sphe) this need catch a specific exception here
         except:  # noqa: E722

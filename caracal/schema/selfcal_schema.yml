@@ -335,6 +335,11 @@ mapping:
             type: int
             required: false
             example: '4'
+          dist_nthread:
+            desc: Number of OMP threads per CubiCal solver worker (CubiCal's --dist-nthread). If set to 0, CubiCal determines this automatically.
+            type: int
+            required: false
+            example: '0'
           out_derotate:
             desc: Explicitly enables or disables derotation of output visibilities. Default (None) is to use the –model-pa-rotate and –model-feed-rotate settings.
             type: bool

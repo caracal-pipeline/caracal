@@ -335,6 +335,11 @@ mapping:
             type: int
             required: false
             example: '4'
+          dist_nthread:
+            desc: Number of solver threads per CubiCal worker (CubiCal's --dist-nthread). 0 (the default) leaves it to CubiCal, which then runs one thread per worker, so the solve uses only as many cores as there are data-chunks per tile. Values above 1 need numba's TBB threading layer (the tbb package) in the CubiCal image; without it CubiCal drops to 1 thread per worker.
+            type: int
+            required: false
+            example: '0'
           out_derotate:
             desc: Explicitly enables or disables derotation of output visibilities. Default (None) is to use the –model-pa-rotate and –model-feed-rotate settings.
             type: bool

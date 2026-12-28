@@ -158,9 +158,6 @@ def solve(
             params["refant"] = manants.get_refant(pipeline, recipe, prefix, msname, fields, pipeline.minbase[iobs], pipeline.maxdist[iobs], i)
             if params["refant"]:
                 caracal.log.info(f"Auto selected ref antenna(s): {params['refant']}")
-            else:
-                caracal.log.error("Cannot auto-select ref antenna(s). Set it manually.")
-
         else:
             params["refant"] = pipeline.refant[iobs]
         params["solint"] = first_if_single(config[ftype]["solint"], i)
@@ -221,6 +218,11 @@ def solve(
         if can_reuse:
             caracal.log.info("Reusing existing gain table '%s' as requested" % caltable)  # noqa: UP031
         else:
+            if pipeline.refant[iobs] == "auto" and not params["refant"]:
+                raise RuntimeError(
+                    f"No reference antenna for {msname} meets minbase={pipeline.minbase[iobs]} m and maxdist={pipeline.maxdist[iobs]} m. "
+                    "Adjust these limits or set refant manually in obsconf."
+                )
             if term == "F":
                 if os.path.exists(caltable_path):
                     shutil.rmtree(caltable_path)

@@ -22,7 +22,7 @@ def get_refant(pipeline, recipe, prefix, msname, fields, min_baseline, max_dist,
     flag_stats = get_antenna_data(pipeline.msdir, filename)
     core_ants = _get_core_antennas(flag_stats, min_baseline, max_dist)
     # Sort antenna by increasing flag data percentage
-    sorted_ants = sorted(core_ants.items(), key=lambda x: x[1])
+    sorted_ants = sorted(core_ants.items(), key=lambda x: x[1][1])
     ref_ants = _prioritised_antennas(sorted_ants)
     return ref_ants
 

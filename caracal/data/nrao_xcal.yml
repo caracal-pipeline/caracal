@@ -1,16 +1,19 @@
+# Stokes I follows Perley & Butler 2017 (arXiv:1609.05940, Table 5):
+# fluxdensity is 10**a0 and spix is a1, a2, ... of log10(S) = a0 + a1 log10(nu) + a2 log10(nu)**2 + ...
+# These hold for nu in GHz, so reffreq has to stay at 1 GHz.
 3C138:
   standard: "manual"
-  fluxdensity: [8.33843]
+  fluxdensity: [10.2047]
   spix: [-0.4981, -0.1552, -0.0102, 0.0223]
-  reffreq: "1.47GHz"
+  reffreq: "1.0GHz"
   polindex: [0.078]
   polangle: [-0.16755]
   rotmeas: 0.0
 3C286:
   standard: "manual"
-  fluxdensity: [14.7172]
+  fluxdensity: [17.7052]
   spix: [-0.4507, -0.1798, 0.0357]
-  reffreq: "1.47GHz"
+  reffreq: "1.0GHz"
   polindex: [0.098]
   polangle: [0.575959]
   rotmeas: 0.0

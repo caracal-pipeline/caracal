@@ -30,6 +30,16 @@ def scan_length(msinfo, field):
     return float(utils.field_observation_length(msinfo, field)) / len(msinfo["SCAN"][str(idx)])
 
 
+def model_stokes_i(model, freq):
+    """
+    Stokes I (Jy) at `freq` (GHz) of a calibrator model, computed the way CASA setjy does with standard="manual":
+    S = fluxdensity * x ** (spix[0] + spix[1] * log10(x) + spix[2] * log10(x)**2 + ...), where x = freq / reffreq
+    """
+    normfreq = freq / float(model["reffreq"][:-3])
+    index = sum(spix * numpy.log10(normfreq) ** n for n, spix in enumerate(model["spix"]))
+    return model["fluxdensity"][0] * normfreq**index
+
+
 def xcal_model_fcal_leak(
     msname,
     msinfo,
@@ -483,15 +493,11 @@ def xcal_model_xcal_leak(
         firstchanfreq = [ss[0] for ss in chfr]
         lastchanfreq = [ss[-1] for ss in chfr]
         meanchanfreq = (firstchanfreq[0] + lastchanfreq[0]) / 2.0 / 1.0e9
-        normfreq = meanchanfreq / float(polarized_calibrators[field]["reffreq"][:-3])
         spix = polarized_calibrators[field]["spix"]
-        index = 0
         polindex = polarized_calibrators[field]["polindex"][0]
         polangle = polarized_calibrators[field]["polangle"][0]
-        for n in range(len(spix)):
-            index += numpy.sum(spix[n] * pow(numpy.log(normfreq), n))
         c = numpy.sqrt(pow(numpy.tan(2 * polangle), 2) + 1)
-        istokes = (polarized_calibrators[field]["fluxdensity"][0]) * pow(normfreq, index)
+        istokes = model_stokes_i(polarized_calibrators[field], meanchanfreq)
         qstokes = polindex * istokes / c
         ustokes = polindex * istokes * numpy.tan(2 * polangle) / c
         vstokes = 0

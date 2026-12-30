@@ -104,6 +104,7 @@ def first_if_single(items, i):
 
 
 def get_last_gain(gaintables, my_term="dummy"):
+    """Indices of the last table of each gain type, except those in `my_term`, in the order of `gaintables`"""
     if isinstance(my_term, str):
         my_term = [my_term]
     if gaintables:
@@ -115,7 +116,8 @@ def get_last_gain(gaintables, my_term="dummy"):
             idx = N - 1 - gtype.index(term)
             if gtype[gtype.index(term)] not in my_term:
                 last_indices.append(idx)
-        return last_indices
+        # the set above has no fixed order between runs
+        return sorted(last_indices)
     else:
         return []
 

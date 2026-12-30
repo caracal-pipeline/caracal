@@ -265,6 +265,14 @@ def solve(
                     output=pipeline.output,
                     label="smooth bandpass",
                 )
+            recipe.add(
+                report_lost_antennas,
+                f"report_lost_antennas-{step}",
+                {"caltable": os.path.join(pipeline.caltables, caltable)},
+                input=pipeline.input,
+                output=pipeline.output,
+                label=f"{step}:: Report antennas without solutions",
+            )
 
         # Assume gains were plotted when they were created
         if config[ftype]["plotgains"] and not can_reuse:
@@ -520,6 +528,41 @@ def applycal(order, msname, recipe, gaintable, interp, gainfield, field, pipelin
         output=pipeline.caltables,
         label="%s::Apply gain tables" % step,  # noqa: UP031
     )
+
+
+def report_lost_antennas(caltable):
+    """
+    Log the antennas that have no valid solution in a gain table, because applycal(applymode="calflag") then flags all their data.
+
+    A common cause is that all their baselines to the reference antenna are flagged (issue #1718).
+    """
+    name = os.path.basename(caltable)
+    if not os.path.exists(caltable):
+        caracal.log.error(f"{name}: gain table not found, so the solve may have found no usable data")
+        return
+    with table(caltable, ack=False) as tab:
+        fields = tab.getcol("FIELD_ID")
+        antennas = tab.getcol("ANTENNA1")
+        valid = ~tab.getcol("FLAG").all(axis=(1, 2))
+    with table(f"{caltable}::ANTENNA", ack=False) as tab:
+        antenna_names = tab.getcol("NAME")
+    with table(f"{caltable}::FIELD", ack=False) as tab:
+        field_names = tab.getcol("NAME")
+
+    for field in np.unique(fields):
+        solved_for = np.unique(antennas[fields == field])
+        lost = np.setdiff1d(solved_for, antennas[(fields == field) & valid])
+        if not lost.size:
+            continue
+        message = (
+            f"{name}: {lost.size} of {solved_for.size} antennas have no valid solutions on field {field_names[field]}, "
+            f"so applying this table can flag all their data: {', '.join(antenna_names[ant] for ant in lost)}. "
+            "If this is unexpected, check the flags on their baselines to the reference antenna (obsconf: refant)."
+        )
+        if lost.size * 2 >= solved_for.size:
+            caracal.log.error(message)
+        else:
+            caracal.log.warning(message)
 
 
 def smooth_bandpass(bptable, window, filter_type="mean"):
